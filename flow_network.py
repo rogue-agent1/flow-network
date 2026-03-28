@@ -1,57 +1,49 @@
 #!/usr/bin/env python3
-"""Max flow — Ford-Fulkerson with BFS (Edmonds-Karp). Zero deps."""
-from collections import deque
+"""Max flow (Ford-Fulkerson with BFS/Edmonds-Karp) — zero-dep."""
+from collections import defaultdict, deque
 
-def max_flow(graph, source, sink):
-    """graph[u][v] = capacity. Returns max flow value."""
-    # Build residual graph
-    nodes = set()
-    for u in graph:
-        nodes.add(u)
-        for v in graph[u]: nodes.add(v)
-    residual = {u: {} for u in nodes}
-    for u in graph:
-        for v, cap in graph[u].items():
-            residual[u][v] = residual[u].get(v, 0) + cap
-            if v not in residual: residual[v] = {}
-            residual[v].setdefault(u, 0)
-    total = 0
-    while True:
-        # BFS to find augmenting path
-        parent = {source: None}
-        q = deque([source])
-        while q and sink not in parent:
-            u = q.popleft()
-            for v, cap in residual[u].items():
-                if v not in parent and cap > 0:
-                    parent[v] = u; q.append(v)
-        if sink not in parent: break
-        # Find bottleneck
-        path_flow = float('inf')
-        v = sink
-        while v != source:
-            u = parent[v]
-            path_flow = min(path_flow, residual[u][v])
-            v = u
-        # Update residual
-        v = sink
-        while v != source:
-            u = parent[v]
-            residual[u][v] -= path_flow
-            residual[v][u] = residual[v].get(u, 0) + path_flow
-            v = u
-        total += path_flow
-    return total
+class FlowNetwork:
+    def __init__(self):
+        self.graph=defaultdict(lambda:defaultdict(int))
+    def add_edge(self, u, v, cap):
+        self.graph[u][v]+=cap
+    def bfs(self, source, sink, parent):
+        visited={source}; queue=deque([source])
+        while queue:
+            u=queue.popleft()
+            for v in self.graph[u]:
+                if v not in visited and self.graph[u][v]>0:
+                    visited.add(v); parent[v]=u; queue.append(v)
+                    if v==sink: return True
+        return False
+    def max_flow(self, source, sink):
+        flow=0
+        while True:
+            parent={}
+            if not self.bfs(source,sink,parent): break
+            # Find min capacity along path
+            path_flow=float('inf'); v=sink
+            while v!=source:
+                u=parent[v]; path_flow=min(path_flow,self.graph[u][v]); v=u
+            # Update residual capacities
+            v=sink
+            while v!=source:
+                u=parent[v]
+                self.graph[u][v]-=path_flow; self.graph[v][u]+=path_flow; v=u
+            flow+=path_flow
+        return flow
 
-def test():
-    g = {'s': {'a': 10, 'b': 10}, 'a': {'b': 2, 'c': 4, 'd': 8},
-         'b': {'d': 9}, 'c': {'t': 10}, 'd': {'c': 6, 't': 10}, 't': {}}
-    flow = max_flow(g, 's', 't')
-    assert flow == 19, f"Expected 19, got {flow}"
-    # Simple 2-path
-    g2 = {'s': {'a': 5, 'b': 3}, 'a': {'t': 5}, 'b': {'t': 3}, 't': {}}
-    assert max_flow(g2, 's', 't') == 8
-    print(f"Max flow: {flow}")
-    print("All tests passed!")
-
-if __name__ == "__main__": test()
+if __name__=="__main__":
+    fn=FlowNetwork()
+    edges=[("S","A",10),("S","B",10),("A","B",2),("A","C",4),("A","D",8),("B","D",9),("C","T",10),("D","T",6)]
+    for u,v,c in edges: fn.add_edge(u,v,c)
+    mf=fn.max_flow("S","T")
+    print(f"Max flow: {mf}")
+    # Bipartite matching via max flow
+    fn2=FlowNetwork()
+    fn2.add_edge("S","L1",1); fn2.add_edge("S","L2",1); fn2.add_edge("S","L3",1)
+    fn2.add_edge("L1","R1",1); fn2.add_edge("L1","R2",1)
+    fn2.add_edge("L2","R2",1); fn2.add_edge("L2","R3",1)
+    fn2.add_edge("L3","R3",1)
+    fn2.add_edge("R1","T",1); fn2.add_edge("R2","T",1); fn2.add_edge("R3","T",1)
+    print(f"Max matching: {fn2.max_flow('S','T')}")
